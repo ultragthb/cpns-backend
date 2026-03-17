@@ -1,0 +1,153 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id       String @id @default(cuid())
+  email    String @unique
+  password String
+  name     String
+  role     Role   @default(USER)
+
+  // Progress & History
+  progress      Progress[]
+  bookmarks     Bookmark[]
+  examHistories ExamHistory[]
+
+  // Stats
+  totalQuestions Int      @default(0)
+  totalCorrect   Int      @default(0)
+  totalWrong     Int      @default(0)
+  averageScore   Float    @default(0)
+  lastActive     DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+  @@index([role])
+}
+
+model Question {
+  id          Int     @id @default(autoincrement())
+  kategori    String // TWK, TIU, TKP
+  subKategori String // Pancasila, Sinonim, Integritas, dll
+  soal        String  @db.Text
+  pilihanA    String
+  pilihanB    String
+  pilihanC    String
+  pilihanD    String
+  pilihanE    String?
+  jawaban     String // A, B, C, D, E
+  pembahasan  String  @db.Text
+
+  // Metadata
+  tingkat   Int     @default(1) // 1=mudah, 2=sedang, 3=sulit
+  tahun     Int? // Tahun soal (2024, 2025, 2026)
+  sumber    String? // Sumber soal
+  isActive  Boolean @default(true)
+  viewCount Int     @default(0)
+
+  // Relations
+  progress    Progress[]
+  bookmarks   Bookmark[]
+  examAnswers ExamAnswer[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kategori, subKategori, soal]) // CEK DUPLIKASI!
+  @@index([kategori])
+  @@index([subKategori])
+  @@index([tingkat])
+  @@index([isActive])
+}
+
+model Progress {
+  id         Int      @id @default(autoincrement())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionId Int
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  isCorrect  Boolean
+  timeSpent  Int? // Waktu dalam detik
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, questionId])
+  @@index([userId])
+  @@index([questionId])
+  @@index([isCorrect])
+}
+
+model Bookmark {
+  id         Int      @id @default(autoincrement())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questionId Int
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  note       String? // Catatan pribadi user
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, questionId])
+  @@index([userId])
+  @@index([questionId])
+}
+
+model ExamHistory {
+  id     Int    @id @default(autoincrement())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Metadata tryout
+  kategori  String? // TWK/TIU/TKP atau null untuk campuran
+  totalSoal Int
+  waktu     Int // Total waktu dalam detik
+
+  // Hasil
+  answers      Json // Array [{questionId, userAnswer, isCorrect}]
+  score        Float // Nilai akhir (0-100)
+  correctCount Int
+  wrongCount   Int
+  skippedCount Int
+
+  // Relations
+  examAnswers ExamAnswer[] // <-- INI YANG DITAMBAHKAN
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([score])
+}
+
+model ExamAnswer {
+  id         Int         @id @default(autoincrement())
+  examId     Int
+  exam       ExamHistory @relation(fields: [examId], references: [id], onDelete: Cascade)
+  questionId Int
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  userAnswer String
+  isCorrect  Boolean
+  timeSpent  Int? // Waktu per soal (detik)
+
+  createdAt DateTime @default(now())
+
+  @@unique([examId, questionId])
+  @@index([examId])
+  @@index([questionId])
+}
+
+enum Role {
+  USER
+  ADMIN
+}
